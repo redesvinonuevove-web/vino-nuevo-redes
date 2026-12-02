@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <style>:root{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}html,body{margin:0;max-width:100%;overflow-x:hidden;-webkit-text-size-adjust:100%}*{-webkit-tap-highlight-color:transparent}img{max-width:100%}[hidden]{display:none!important}#nl-badge-frame,iframe[id^="nl-badge"],iframe[src*=".netlify/"]{display:none!important}</style>
 <title>Vino Nuevo · Redes</title>
-<link rel="icon" type="image/png" href="/logo-vino-nuevo.png">
-<link rel="apple-touch-icon" href="/app-icon.png">
+<link rel="icon" type="image/png" href="logo-vino-nuevo.png">
+<link rel="apple-touch-icon" href="app-icon.png">
 <meta name="theme-color" content="#7a1427">
 <meta name="claude:viewport-fit-sides" content="cover">
 <style>
@@ -783,7 +783,7 @@ const SEED={
 const SB_URL="https://gqudfdjrozootpqlripk.supabase.co";
 const SB_KEY="sb_publishable_THja4j7BmzcC7RPmMBxEPw_A7zuDpcL";
 const sb=window.supabase.createClient(SB_URL,SB_KEY);
-const APP_URL="https://vinonuevo.netlify.app";
+const APP_URL="https://redesvinonuevove-web.github.io/vino-nuevo-redes";
 async function notify(payload){try{const r=await sb.functions.invoke('send-notice',{body:payload});if(r&&r.error)console.warn('notify error',r.error);}catch(e){console.warn('notify failed',e);}}
 function notifyTaskAssigned(t){if(!t||!t.assignees)return;const ids=[...new Set([t.assignees.diseno,t.assignees.copy,t.assignees.publica])].filter(Boolean).filter(id=>id!==me().id);const emails=ids.map(id=>{const u=user(id);return u&&u.email;}).filter(Boolean);if(!emails.length)return;notify({to:emails,subject:`Nueva tarea: ${t.title}`,heading:'Te asignaron una tarea',intro:`${me().name} te asignó una pieza del equipo de redes. Aquí están los detalles:`,rows:[['Tarea',t.title],['Tipo',t.type||'—'],['Entrega',t.due?fmtDate(t.due):'Por definir'],['Publica',t.publish?fmtDate(t.publish):'Por definir']],ctaText:'Ver en la app',ctaUrl:APP_URL,footnote:'Entra a la app para ver todos los detalles y marcar tu avance.'});}
 function notifyMeeting(m,invites,modality){const emails=(invites||[]).map(i=>i.email).filter(Boolean).filter(e=>!me().email||e.toLowerCase()!==me().email.toLowerCase());if(!emails.length)return;notify({to:emails,subject:`Reunión: ${m.title}`,heading:'Te invitamos a una reunión',intro:`${me().name} convocó una reunión del equipo de redes. Confirma tu asistencia desde la app.`,rows:[['Reunión',m.title],['Fecha',m.date?fmtDate(m.date):'Por definir'],['Hora',m.time||'—'],['Modalidad',modality||m.modality||'—'],['Agenda',m.agenda||'Por definir']],ctaText:'Abrir la app',ctaUrl:APP_URL});}
