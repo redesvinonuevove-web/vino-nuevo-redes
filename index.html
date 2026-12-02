@@ -1539,15 +1539,37 @@ function deleteUser(id){
   const foot=el("div");foot.style.cssText="display:flex;gap:10px;width:100%";const cancel=el("button","btn btn-ghost","Cancelar");cancel.onclick=()=>closeDrawer();const del=el("button","btn btn-pri","Quitar del equipo");del.style.background="var(--wine)";del.onclick=()=>{S.users=S.users.filter(x=>x.id!==id);removeProfile(id);closeDrawer();render();toast("Usuario quitado del equipo");};foot.appendChild(cancel);foot.appendChild(del);
   openDrawer("Quitar usuario","",body,foot);
 }
+function genPass(){const c="abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";let s="";for(let i=0;i<8;i++)s+=c[Math.floor(Math.random()*c.length)];return "VN-"+s;}
+async function createAuthUser(email,password,name){
+  const tmp=window.supabase.createClient(SB_URL,SB_KEY,{auth:{persistSession:false,autoRefreshToken:false,storageKey:"vn-admin-temp"}});
+  const{data,error}=await tmp.auth.signUp({email,password,options:{data:{name}}});
+  try{await tmp.auth.signOut();}catch(_){}
+  if(error)throw error;
+  return data&&data.user?data.user.id:null;
+}
+function showNewUserCreds(name,email,password){
+  const body=el("div");
+  const share=`¡Hola ${name}! 🍷 Te damos acceso a la app del equipo de redes de Vino Nuevo.\n\n🔗 ${APP_URL}\n📧 Correo: ${email}\n🔑 Clave: ${password}\n\nEntra y, si quieres, cambia tu clave con "¿Olvidaste tu contraseña?". ¡Bienvenido/a! 🙌`;
+  const fld=(lbl,val)=>`<div style="margin-bottom:12px"><div style="font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.03em;margin-bottom:5px">${lbl}</div><div style="font-family:ui-monospace,Menlo,monospace;font-size:14px;font-weight:600;background:var(--panel-2);border:1px solid var(--line);border-radius:11px;padding:11px 13px;word-break:break-all">${esc(val)}</div></div>`;
+  body.innerHTML=`<div class="notice" style="border-color:color-mix(in srgb,#2fa35a 42%,var(--line));background:color-mix(in srgb,#2fa35a 10%,transparent);margin-bottom:16px">${I.check.replace('<svg ','<svg width="19" height="19" style="color:#2fa35a" ')}<div>Cuenta creada. Envíale estos datos a <b>${esc(name)}</b> para que pueda entrar.</div></div>`+fld("Correo (usuario)",email)+fld("Clave",password)+`<div style="font-size:12px;color:var(--muted);margin-bottom:14px">La clave solo se muestra ahora. Si se pierde, la persona la puede cambiar con “¿Olvidaste tu contraseña?”.</div>`;
+  const btns=el("div");btns.style.cssText="display:flex;gap:10px;flex-wrap:wrap";
+  const cp=el("button","btn btn-ghost",I.link+"Copiar datos");cp.onclick=()=>copyText(`Correo: ${email}\nClave: ${password}\nEntra en: ${APP_URL}`,"Datos copiados ✓");
+  const wa=el("a","btn");wa.style.cssText="background:#25d366;color:#07321a;text-decoration:none";wa.href="https://wa.me/?text="+encodeURIComponent(share);wa.target="_blank";wa.rel="noopener";wa.innerHTML=`${I.wa.replace('<svg ','<svg width="17" height="17" ')}Enviar por WhatsApp`;
+  btns.appendChild(cp);btns.appendChild(wa);body.appendChild(btns);
+  const foot=el("div");foot.style.width="100%";const done=el("button","btn btn-pri",I.check+"Listo");done.style.cssText="width:100%;justify-content:center";done.onclick=()=>closeDrawer();foot.appendChild(done);
+  openDrawer("Usuario creado ✓","Comparte el acceso con "+name,body,foot);
+}
 function openUserForm(id){
   const editing=!!id;const u=editing?user(id):null;
   if(!can("manageUsers")&&!editing){toast("No tienes permiso");return;}
   const readOnly=!can("manageUsers");
   let role=u?u.role:"equipo",planner=u?u.planner:false,active=u?u.active:true;
   const body=el("div");
+  const accessBlock=editing?"":`<div class="sect-sep">Acceso (para que pueda entrar)</div><div class="field"><label>Contraseña</label><div class="inline-add"><input class="input" id="u-pass" value="${genPass()}"><button class="btn btn-ghost btn-sm" id="u-pass-gen" type="button">${I.refresh?I.refresh:""}Generar</button></div><div class="hint">Se le crea la cuenta con este correo y clave. Luego podrás enviárselos. La persona puede cambiar la clave con “¿Olvidaste tu contraseña?”.</div></div>`;
   body.innerHTML=`
     <div class="field"><label>Nombre completo</label><input class="input" id="u-name" value="${u?esc(u.name):""}" placeholder="Ej: Gabriel Pérez" ${readOnly?"disabled":""}></div>
-    <div class="row2"><div class="field"><label>Función / cargo</label><input class="input" id="u-sub" value="${u?esc(u.sub):""}" placeholder="Ej: Diseñador" ${readOnly?"disabled":""}></div><div class="field"><label>Correo</label><input class="input" id="u-email" value="${u?esc(u.email||""):""}" placeholder="nombre@vinonuevo.org" ${readOnly?"disabled":""}></div></div>
+    <div class="row2"><div class="field"><label>Función / cargo</label><input class="input" id="u-sub" value="${u?esc(u.sub):""}" placeholder="Ej: Diseñador" ${readOnly?"disabled":""}></div><div class="field"><label>Correo</label><input class="input" id="u-email" value="${u?esc(u.email||""):""}" placeholder="nombre@correo.com" ${readOnly?"disabled":""}></div></div>
+    ${accessBlock}
     <div class="sect-sep">Rol y permisos</div>
     <div class="field"><label>Rol de acceso</label><div class="pickset" id="u-role"></div></div>
     <div class="field" id="u-plan-wrap"><label>Permiso de Planificador</label><div class="hint">Permite crear tareas y armar el calendario, aunque sea del equipo operativo.</div><div class="pickset" id="u-plan"></div></div>
@@ -1561,11 +1583,17 @@ function openUserForm(id){
   const ap=body.querySelector("#u-active");[["Activo",true],["Inactivo",false]].forEach(([l,v])=>{const b=el("button","pick"+(active===v?" on":""),l);if(readOnly)b.disabled=true;b.onclick=()=>{if(readOnly)return;active=v;ap.querySelectorAll(".pick").forEach(x=>x.classList.remove("on"));b.classList.add("on");};ap.appendChild(b);});
   renderAccess();
   let foot=null;
+  if(!editing){const gb=body.querySelector("#u-pass-gen");if(gb)gb.onclick=()=>{body.querySelector("#u-pass").value=genPass();};}
   if(!readOnly){foot=el("div");foot.style.cssText="display:flex;gap:10px;width:100%";const cancel=el("button","btn btn-ghost","Cancelar");cancel.onclick=()=>closeDrawer();const sv=el("button","btn btn-pri",I.check+(editing?"Guardar":"Añadir usuario"));
-    sv.onclick=()=>{const name=body.querySelector("#u-name").value.trim();if(!name){toast("Ponle nombre al usuario");return;}const sub=body.querySelector("#u-sub").value.trim()||ROLES[role].label;const email=body.querySelector("#u-email").value.trim();
-      if(editing){u.name=name;u.sub=sub;u.email=email;u.role=role;u.planner=role==="equipo"?planner:false;u.active=active;saveProfile(u);toast("Usuario actualizado");}
-      else{const _u={id:uid(),name,sub,email,role,planner:role==="equipo"?planner:false,active,color:AV_PALETTE[S.users.length%AV_PALETTE.length]};S.users.push(_u);saveProfile(_u);toast("Usuario añadido al equipo");}
-      save();closeDrawer();render();};
+    sv.onclick=async()=>{const name=body.querySelector("#u-name").value.trim();if(!name){toast("Ponle nombre al usuario");return;}const sub=body.querySelector("#u-sub").value.trim()||ROLES[role].label;const email=body.querySelector("#u-email").value.trim();
+      if(editing){u.name=name;u.sub=sub;u.email=email;u.role=role;u.planner=role==="equipo"?planner:false;u.active=active;saveProfile(u);save();closeDrawer();render();toast("Usuario actualizado");return;}
+      const pass=(body.querySelector("#u-pass").value||"").trim();
+      if(!/.+@.+\..+/.test(email)){toast("Escribe un correo válido para su acceso");return;}
+      if(pass.length<6){toast("La clave debe tener al menos 6 caracteres");return;}
+      sv.disabled=true;sv.innerHTML=I.check+"Creando…";
+      let newId;try{newId=await createAuthUser(email,pass,name);}catch(e){sv.disabled=false;sv.innerHTML=I.check+"Añadir usuario";const m=(e&&e.message||"").toLowerCase();toast(m.includes("already")||m.includes("registered")?"Ese correo ya tiene una cuenta. Usa otro o edita a esa persona.":("No se pudo crear la cuenta: "+(e&&e.message||"error")));return;}
+      if(!newId){sv.disabled=false;sv.innerHTML=I.check+"Añadir usuario";toast("No se pudo crear la cuenta. Intenta de nuevo.");return;}
+      const _u={id:newId,name,sub,email,role,planner:role==="equipo"?planner:false,active,color:AV_PALETTE[S.users.length%AV_PALETTE.length]};S.users.push(_u);saveProfile(_u);save();closeDrawer();render();showNewUserCreds(name,email,pass);};
     foot.appendChild(cancel);foot.appendChild(sv);}
   openDrawer(editing?"Editar usuario":"Nuevo usuario",editing?u.name:"Añádelo al equipo de redes",body,foot);
 }
