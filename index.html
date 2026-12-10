@@ -872,8 +872,23 @@ function profileRoles(u){
   const roles=PROFILE_ROLE_ORDER.filter(role=>_arr(u.roles).includes(role));
   return roles.length?roles:[PROFILE_ROLE_ORDER.includes(u.role)?u.role:"equipo"];
 }
+const PROFILE_FUNCTIONS=["Redes sociales","Planificación","Diseño","Redacción","Publicación","Fotografía"];
+function functionKey(label){
+  return label.trim().replace(/\s+/g," ").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase();
+}
+function canonicalFunction(label){
+  const key=functionKey(label).replace(/\s+\d+$/, "");
+  return PROFILE_FUNCTIONS.find(value=>functionKey(value)===key)||label.trim().replace(/\s+/g," ");
+}
 function profileFunctions(u){
-  return Array.isArray(u.functions)?u.functions:(u.sub?.trim()?[u.sub.trim()]:[]);
+  const labels=Array.isArray(u.functions)?u.functions:(u.sub||"").split(" · ");
+  const unique=new Map();
+  for(const label of labels){
+    const value=canonicalFunction(label);
+    const key=functionKey(value);
+    if(key&&!unique.has(key))unique.set(key,value);
+  }
+  return [...unique.values()];
 }
 function profToRow(u){
   const roles=profileRoles(u), functions=profileFunctions(u);
@@ -891,7 +906,9 @@ async function loadAll(authUser){
       await sb.from('profiles').insert({id:authUser.id,name:(authUser.user_metadata&&authUser.user_metadata.name)||(authUser.email||'').split('@')[0],email:authUser.email});
       profs=await q('profiles');
     }
-    S.users=profs;
+    S.users=profs.map(profile=>({
+      ...profile,sub:profileFunctions(profile).join(" · ")||profile.sub
+    }));
     S.tasks=(await q('tasks','created_at')).map(rowToTask);
     S.ideas=(await q('ideas','created_at')).map(rowToIdea);
     S.meetings=(await q('meetings','meet_date')).map(rowToMeeting);
@@ -1585,8 +1602,11 @@ function openUserForm(id){
   const readOnly=!can("manageUsers");
   const roles=new Set(u?profileRoles(u):["equipo"]);
   const functions=new Set(u?profileFunctions(u):[]);
-  const functionOptions=new Set(["Diseño","Redacción","Publicación",...SERVICE_ROLES,
-    ...S.users.flatMap(profileFunctions),...functions]);
+  const functionOptions=new Map(PROFILE_FUNCTIONS.map(label=>[functionKey(label),label]));
+  for(const label of [...functions,...S.users.flatMap(profileFunctions)]){
+    const key=functionKey(label);
+    if(!functionOptions.has(key))functionOptions.set(key,label);
+  }
   let planner=!!u?.planner,active=u?.active!==false;
   const body=el("div");
   const accessBlock=editing?"":`<div class="sect-sep">Acceso (para que pueda entrar)</div><div class="field"><label>Contraseña</label><div class="inline-add"><input class="input" id="u-pass" value="${genPass()}"><button class="btn btn-ghost btn-sm" id="u-pass-gen" type="button">${I.refresh?I.refresh:""}Generar</button></div><div class="hint">Se le crea la cuenta con este correo y clave. Luego podrás enviárselos. La persona puede cambiar la clave con “¿Olvidaste tu contraseña?”.</div></div>`;
@@ -1633,8 +1653,10 @@ function openUserForm(id){
   const addFunction=()=>{
     const label=functionInput.value.trim();
     if(!label)return;
-    const value=[...functionOptions].find(option=>option.toLowerCase()===label.toLowerCase())||label;
-    functionOptions.add(value);
+    const canonical=canonicalFunction(label);
+    const key=functionKey(canonical);
+    const value=functionOptions.get(key)||canonical;
+    functionOptions.set(key,value);
     functions.add(value);
     functionInput.value="";
     renderFunctions();
