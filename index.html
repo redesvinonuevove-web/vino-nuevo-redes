@@ -431,7 +431,7 @@ svg{display:block}
 .u-plan{font-size:10px;font-weight:700;color:var(--gold);background:var(--gold-soft);border:1px solid var(--gold);padding:2px 8px;border-radius:20px;margin-left:7px}
 .u-off{opacity:.5}
 .u-off .un::after{content:" · inactivo";color:var(--wine);font-weight:600;font-size:11px}
-@media(max-width:760px){.ucount{grid-template-columns:repeat(2,1fr)}.urow{grid-template-columns:1fr auto;gap:10px}.urow .ucol-role,.urow .ucol-access{display:none}.urow.head{display:none}}
+@media(max-width:760px){.ucount{grid-template-columns:repeat(2,1fr)}.urow{grid-template-columns:1fr auto;gap:10px}.urow .ucol-role{grid-column:1;grid-row:2}.urow .ucol-access{display:none}.urow .acts{grid-column:2;grid-row:1}.urow.head{display:none}}
 
 /* search results */
 .searchwrap{position:relative;flex:1;max-width:460px}
@@ -867,7 +867,19 @@ function publicToRow(c){return{id:c.id,author_id:c.by||S.currentUserId,body:c.bo
 const _NCOLOR={tag:"#7a1427",meeting:"#d4af37",pastor:"#9a1b32"};
 function rowToNotif(r){return{id:r.id,type:r.type,who:r.actor_id,text:r.text,time:relTime(r.created_at),unread:true,color:_NCOLOR[r.type]||"#7a1427",restricted:r.restricted,for_user:r.for_user};}
 function notifToRow(n){return{id:n.id,type:n.type,actor_id:n.who||null,text:n.text,restricted:!!n.restricted,for_user:n.for_user||null};}
-function profToRow(u){return{id:u.id,name:u.name,role:u.role,sub:u.sub||"",email:u.email||null,color:u.color||"#7a1427",planner:!!u.planner,active:u.active!==false};}
+const PROFILE_ROLE_ORDER=["liderazgo","pastor","equipo"];
+function profileRoles(u){
+  const roles=PROFILE_ROLE_ORDER.filter(role=>_arr(u.roles).includes(role));
+  return roles.length?roles:[PROFILE_ROLE_ORDER.includes(u.role)?u.role:"equipo"];
+}
+function profileFunctions(u){
+  return Array.isArray(u.functions)?u.functions:(u.sub?.trim()?[u.sub.trim()]:[]);
+}
+function profToRow(u){
+  const roles=profileRoles(u), functions=profileFunctions(u);
+  return {id:u.id,name:u.name,role:roles[0],roles,functions,sub:functions.join(" · ")||ROLES[roles[0]].label,
+    email:u.email||null,color:u.color||"#7a1427",planner:!!u.planner,active:u.active!==false};
+}
 
 /* ===== Carga ===== */
 async function loadAll(authUser){
@@ -902,7 +914,12 @@ function saveMonthlyServers(month,roles){_w(sb.from('monthly_servers').upsert({m
 function addPastoral(p){_w(sb.from('pastoral_comments').insert(pastoralToRow(p)),'No se pudo enviar');}
 function addPublic(c){_w(sb.from('public_comments').insert(publicToRow(c)),'No se pudo comentar');}
 function addNotif(n){_w(sb.from('notifications').insert(notifToRow(n)));}
-function saveProfile(u){_w(sb.from('profiles').upsert(profToRow(u)),'No se pudo guardar el usuario');}
+async function saveProfile(u){
+  const row=profToRow(u);
+  const {data,error}=await sb.from('profiles').upsert(row).select().single();
+  if(error)throw error;
+  return data;
+}
 function removeProfile(id){_w(sb.from('profiles').delete().eq('id',id));}
 function save(){/* compatibilidad: las mutaciones usan save* específicas */}
 
@@ -1484,7 +1501,7 @@ function viewPastoral(){
   const sec2=el("div");sec2.appendChild(sectionLabel("Conversación del equipo","Pública · Todo el equipo",false));const grid2=el("div","grid");grid2.style.marginTop="12px";S.publicComments.forEach(pc=>grid2.appendChild(commentCard(pc,false)));sec2.appendChild(grid2);sec2.appendChild(publicComposer());wrap.appendChild(sec2);return wrap;
 }
 function sectionLabel(title,tag,locked){const d=el("div");d.style.cssText="display:flex;align-items:center;gap:10px;flex-wrap:wrap";d.innerHTML=`<h2 style="font-size:18px">${title}</h2>`+(locked?`<span class="lock-tag">${I.lock}${tag}</span>`:`<span style="font-size:10.5px;font-weight:700;color:var(--st-proc);background:color-mix(in srgb,var(--st-proc) 14%,transparent);padding:3px 10px;border-radius:20px;text-transform:uppercase;letter-spacing:.04em">${tag}</span>`);return d;}
-function commentCard(pc,isPriv){const c=el("div","card comment"+(isPriv?" private":""));const u=user(pc.by);c.innerHTML=`<div class="chead">${av(pc.by)}<div class="meta"><div class="nm">${u.name} <span style="font-weight:500;color:var(--muted);font-size:11.5px">${u.sub}</span>${isPriv?`<span class="lock-tag">${I.lock}Privado</span>`:""}</div><div class="tm">${pc.time}</div></div></div>${pc.ref?`<div class="ref">${I.link}Sobre: <b style="color:var(--fg)">${esc(pc.ref)}</b></div>`:""}<div class="body">${esc(pc.body)}</div>`;return c;}
+function commentCard(pc,isPriv){const c=el("div","card comment"+(isPriv?" private":""));const u=user(pc.by);c.innerHTML=`<div class="chead">${av(pc.by)}<div class="meta"><div class="nm">${u.name} <span style="font-weight:500;color:var(--muted);font-size:11.5px">${esc(u.sub)}</span>${isPriv?`<span class="lock-tag">${I.lock}Privado</span>`:""}</div><div class="tm">${pc.time}</div></div></div>${pc.ref?`<div class="ref">${I.link}Sobre: <b style="color:var(--fg)">${esc(pc.ref)}</b></div>`:""}<div class="body">${esc(pc.body)}</div>`;return c;}
 function pastoralComposer(){
   const box=el("div","card comment-box");box.style.marginBottom="24px";box.innerHTML=`<div style="display:flex;align-items:center;gap:9px;font-size:13px;font-weight:700">${I.lock}<span>Dejar comentario pastoral</span><span class="lock-tag" style="margin-left:auto">${I.lock}Se marca privado</span></div>`;
   const sel=el("select","input");sel.innerHTML=`<option value="">Pieza (opcional)…</option>`+S.tasks.map(t=>`<option value="${t.id}">${esc(t.title)}</option>`).join("");const ta=el("textarea","area");ta.placeholder="Tu comentario o corrección para el liderazgo…";const btn=el("button","btn btn-gold",I.check+"Enviar (privado)");btn.style.alignSelf="flex-end";
@@ -1500,7 +1517,7 @@ function viewUsuarios(){
   if(!can("manageUsers"))wrap.appendChild(el("div","notice",I.lock+"<div>Solo el <b>Liderazgo</b> puede añadir usuarios o cambiar roles. Puedes ver el equipo, pero no editarlo.</div>"));
   // contadores
   const cnt=el("div","ucount");
-  const byRole=r=>S.users.filter(u=>u.role===r&&u.active).length;
+  const byRole=r=>S.users.filter(u=>profileRoles(u).includes(r)&&u.active).length;
   [["Total",S.users.filter(u=>u.active).length,"activos"],["Liderazgo",byRole("liderazgo"),"gestionan"],["Equipo",byRole("equipo"),"operativo"],["Planificadores",S.users.filter(u=>u.planner&&u.active).length,"con permiso"]].forEach(([l,n,s])=>{cnt.appendChild(el("div","uc",`<div class="n">${n}</div><div class="l">${l} · ${s}</div>`));});
   wrap.appendChild(cnt);
   // carga de trabajo
@@ -1513,14 +1530,17 @@ function viewUsuarios(){
   wh+=`</div>`;wlCard.innerHTML=wh;wrap.appendChild(wlCard);
   // tabla
   const tbl=el("div","utable");
-  tbl.appendChild(el("div","urow head",`<span>Persona</span><span class="ucol-role">Rol</span><span class="ucol-access">Acceso</span><span style="text-align:right">Acciones</span>`));
+  tbl.appendChild(el("div","urow head",`<span>Persona</span><span class="ucol-role">Roles</span><span class="ucol-access">Acceso</span><span style="text-align:right">Acciones</span>`));
   S.users.forEach(u=>{
     const row=el("div","urow"+(u.active?"":" u-off"));
-    const rc=ROLES[u.role];
+    const badges=profileRoles(u).map(role=>{
+      const {color,label}=ROLES[role];
+      return `<span class="role-badge" style="background:color-mix(in srgb,${color} 15%,transparent);color:${color}">${label}</span>`;
+    }).join("");
     const activeCount=S.tasks.filter(t=>t.status!=="completado"&&Object.values(t.assignees).includes(u.id)).length;
     const access=u.role==="pastor"?"Lectura total":u.role==="liderazgo"?"Gestión total":(u.planner?"Equipo + Planificador":"Equipo operativo");
     row.innerHTML=`<div class="uperson">${av(u.id)}<div style="min-width:0"><div class="un">${esc(u.name)}${u.planner?`<span class="u-plan">Planificador</span>`:""}</div><div class="ue">${esc(u.sub)}${u.role!=="pastor"?` · ${activeCount} activas`:""}</div></div></div>
-      <div class="ucol-role"><span class="role-badge" style="background:color-mix(in srgb,${rc.color} 15%,transparent);color:${rc.color}"><span style="width:7px;height:7px;border-radius:50%;background:${rc.color}"></span>${rc.label}</span></div>
+      <div class="ucol-role"><div class="pickset">${badges}</div></div>
       <div class="ucol-access" style="font-size:12.5px;color:var(--muted);font-weight:600">${access}</div>
       <div class="acts"></div>`;
     const acts=row.querySelector(".acts");
@@ -1563,37 +1583,113 @@ function openUserForm(id){
   const editing=!!id;const u=editing?user(id):null;
   if(!can("manageUsers")&&!editing){toast("No tienes permiso");return;}
   const readOnly=!can("manageUsers");
-  let role=u?u.role:"equipo",planner=u?u.planner:false,active=u?u.active:true;
+  const roles=new Set(u?profileRoles(u):["equipo"]);
+  const functions=new Set(u?profileFunctions(u):[]);
+  const functionOptions=new Set(["Diseño","Redacción","Publicación",...SERVICE_ROLES,
+    ...S.users.flatMap(profileFunctions),...functions]);
+  let planner=!!u?.planner,active=u?.active!==false;
   const body=el("div");
   const accessBlock=editing?"":`<div class="sect-sep">Acceso (para que pueda entrar)</div><div class="field"><label>Contraseña</label><div class="inline-add"><input class="input" id="u-pass" value="${genPass()}"><button class="btn btn-ghost btn-sm" id="u-pass-gen" type="button">${I.refresh?I.refresh:""}Generar</button></div><div class="hint">Se le crea la cuenta con este correo y clave. Luego podrás enviárselos. La persona puede cambiar la clave con “¿Olvidaste tu contraseña?”.</div></div>`;
   body.innerHTML=`
     <div class="field"><label>Nombre completo</label><input class="input" id="u-name" value="${u?esc(u.name):""}" placeholder="Ej: Gabriel Pérez" ${readOnly?"disabled":""}></div>
-    <div class="row2"><div class="field"><label>Función / cargo</label><input class="input" id="u-sub" value="${u?esc(u.sub):""}" placeholder="Ej: Diseñador" ${readOnly?"disabled":""}></div><div class="field"><label>Correo</label><input class="input" id="u-email" value="${u?esc(u.email||""):""}" placeholder="nombre@correo.com" ${readOnly?"disabled":""}></div></div>
+    <div class="field"><label for="u-email">Correo</label><input class="input" type="email" id="u-email" value="${u?esc(u.email||""):""}" placeholder="nombre@correo.com" ${readOnly?"disabled":""}></div>
+    <div class="field"><label>Funciones</label><div class="pickset" id="u-functions"></div>
+      ${readOnly?"":`<div class="inline-add"><input class="input" id="u-function-new" aria-label="Otra función" placeholder="Escribe otra función"><button class="btn btn-ghost btn-sm" type="button" id="u-function-add">Agregar</button></div>`}
+    </div>
     ${accessBlock}
     <div class="sect-sep">Rol y permisos</div>
-    <div class="field"><label>Rol de acceso</label><div class="pickset" id="u-role"></div></div>
+    <div class="field"><label>Roles de acceso</label><div class="hint">Puedes seleccionar varios. El acceso sigue este orden: Liderazgo, Pastor Principal y Equipo de Redes.</div><div class="pickset" id="u-role"></div></div>
     <div class="field" id="u-plan-wrap"><label>Permiso de Planificador</label><div class="hint">Permite crear tareas y armar el calendario, aunque sea del equipo operativo.</div><div class="pickset" id="u-plan"></div></div>
     <div class="field"><label>Estado</label><div class="pickset" id="u-active"></div></div>`;
-  const accessByRole={pastor:["Lectura total del calendario, contenidos e ideas","Deja comentarios (privados) en las piezas","No edita ni asigna tareas"],liderazgo:["Gestión, edición y aprobación total","Ve los comentarios privados del pastor","Puede gestionar usuarios y accesos"],equipo:["Ve el calendario, sus tareas y el banco de ideas","Confirma asistencia a reuniones","No ve los comentarios privados del pastor"]};
   const rp=body.querySelector("#u-role");
-  const renderAccess=()=>{let box=body.querySelector("#u-access-box");if(!box){box=el("div");box.id="u-access-box";box.style.cssText="margin-top:4px";body.querySelector("#u-role").parentElement.appendChild(box);}box.innerHTML=`<div style="background:var(--panel-2);border:1px solid var(--line);border-radius:13px;padding:12px 14px;margin-top:4px">`+accessByRole[role].map(x=>`<div class="perm yes" style="margin-bottom:6px">${I.check}<span>${x}</span></div>`).join("")+`</div>`;
-    body.querySelector("#u-plan-wrap").style.display=role==="equipo"?"flex":"none";};
-  Object.entries(ROLES).forEach(([k,r])=>{const b=el("button","pick"+(role===k?" on":""),r.label);if(readOnly)b.disabled=true;b.onclick=()=>{if(readOnly)return;role=k;rp.querySelectorAll(".pick").forEach(x=>x.classList.remove("on"));b.classList.add("on");renderAccess();};rp.appendChild(b);});
+  const fp=body.querySelector("#u-functions");
+  const effectiveRole=()=>PROFILE_ROLE_ORDER.find(role=>roles.has(role));
+  const renderAccess=()=>{
+    body.querySelector("#u-plan-wrap").style.display=effectiveRole()==="equipo"?"flex":"none";
+  };
+  const addPick=(group,label,value,selection,onChange)=>{
+    const b=el("button","pick");
+    b.type="button";b.textContent=label;b.disabled=readOnly;
+    const sync=()=>{
+      b.classList.toggle("on",selection.has(value));
+      b.setAttribute("aria-pressed",String(selection.has(value)));
+    };
+    b.onclick=()=>{
+      if(selection.has(value))selection.delete(value);
+      else selection.add(value);
+      sync();
+      onChange();
+    };
+    sync();
+    group.appendChild(b);
+  };
+  const renderFunctions=()=>{
+    fp.replaceChildren();
+    functionOptions.forEach(value=>{
+      if(!readOnly||functions.has(value))addPick(fp,value,value,functions,()=>{});
+    });
+  };
+  const functionInput=body.querySelector("#u-function-new");
+  const addFunction=()=>{
+    const label=functionInput.value.trim();
+    if(!label)return;
+    const value=[...functionOptions].find(option=>option.toLowerCase()===label.toLowerCase())||label;
+    functionOptions.add(value);
+    functions.add(value);
+    functionInput.value="";
+    renderFunctions();
+  };
+  if(functionInput){
+    body.querySelector("#u-function-add").onclick=()=>{addFunction();functionInput.focus();};
+    functionInput.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();addFunction();}};
+  }
+  renderFunctions();
+  Object.entries(ROLES).forEach(([key,role])=>addPick(rp,role.label,key,roles,renderAccess));
   const pp=body.querySelector("#u-plan");[["sí",true],["no",false]].forEach(([l,v])=>{const b=el("button","pick"+(planner===v?" on":""),l==="sí"?"Activado":"Desactivado");if(readOnly)b.disabled=true;b.onclick=()=>{if(readOnly)return;planner=v;pp.querySelectorAll(".pick").forEach(x=>x.classList.remove("on"));b.classList.add("on");};pp.appendChild(b);});
   const ap=body.querySelector("#u-active");[["Activo",true],["Inactivo",false]].forEach(([l,v])=>{const b=el("button","pick"+(active===v?" on":""),l);if(readOnly)b.disabled=true;b.onclick=()=>{if(readOnly)return;active=v;ap.querySelectorAll(".pick").forEach(x=>x.classList.remove("on"));b.classList.add("on");};ap.appendChild(b);});
   renderAccess();
   let foot=null;
   if(!editing){const gb=body.querySelector("#u-pass-gen");if(gb)gb.onclick=()=>{body.querySelector("#u-pass").value=genPass();};}
   if(!readOnly){foot=el("div");foot.style.cssText="display:flex;gap:10px;width:100%";const cancel=el("button","btn btn-ghost","Cancelar");cancel.onclick=()=>closeDrawer();const sv=el("button","btn btn-pri",I.check+(editing?"Guardar":"Añadir usuario"));
-    sv.onclick=async()=>{const name=body.querySelector("#u-name").value.trim();if(!name){toast("Ponle nombre al usuario");return;}const sub=body.querySelector("#u-sub").value.trim()||ROLES[role].label;const email=body.querySelector("#u-email").value.trim();
-      if(editing){u.name=name;u.sub=sub;u.email=email;u.role=role;u.planner=role==="equipo"?planner:false;u.active=active;saveProfile(u);save();closeDrawer();render();toast("Usuario actualizado");return;}
-      const pass=(body.querySelector("#u-pass").value||"").trim();
-      if(!/.+@.+\..+/.test(email)){toast("Escribe un correo válido para su acceso");return;}
-      if(pass.length<6){toast("La clave debe tener al menos 6 caracteres");return;}
-      sv.disabled=true;sv.innerHTML=I.check+"Creando…";
-      let newId;try{newId=await createAuthUser(email,pass,name);}catch(e){sv.disabled=false;sv.innerHTML=I.check+"Añadir usuario";const m=(e&&e.message||"").toLowerCase();toast(m.includes("already")||m.includes("registered")?"Ese correo ya tiene una cuenta. Usa otro o edita a esa persona.":("No se pudo crear la cuenta: "+(e&&e.message||"error")));return;}
-      if(!newId){sv.disabled=false;sv.innerHTML=I.check+"Añadir usuario";toast("No se pudo crear la cuenta. Intenta de nuevo.");return;}
-      const _u={id:newId,name,sub,email,role,planner:role==="equipo"?planner:false,active,color:AV_PALETTE[S.users.length%AV_PALETTE.length]};S.users.push(_u);saveProfile(_u);save();closeDrawer();render();showNewUserCreds(name,email,pass);};
+    let newId=null;
+    sv.onclick=async()=>{
+      const name=body.querySelector("#u-name").value.trim();
+      const email=body.querySelector("#u-email").value.trim();
+      const role=effectiveRole();
+      const pass=editing?"":body.querySelector("#u-pass").value.trim();
+      if(!name){toast("Ponle nombre al usuario");return;}
+      if(!role){toast("Selecciona al menos un rol");return;}
+      if(!editing&&!/.+@.+\..+/.test(email)){toast("Escribe un correo válido para su acceso");return;}
+      if(!editing&&pass.length<6){toast("La clave debe tener al menos 6 caracteres");return;}
+      addFunction();
+      sv.disabled=true;
+      sv.textContent=editing?"Guardando…":"Creando…";
+      try{
+        if(!editing&&!newId){
+          const {error}=await sb.from("profiles").select("roles,functions").limit(1);
+          if(error)throw error;
+          newId=await createAuthUser(email,pass,name);
+          if(!newId)throw new Error("Supabase no devolvió la cuenta");
+          body.querySelector("#u-email").disabled=true;
+          body.querySelector("#u-pass").disabled=true;
+          body.querySelector("#u-pass-gen").disabled=true;
+        }
+        const profile=await saveProfile({
+          id:editing?u.id:newId,name,email,role,roles:[...roles],functions:[...functions],
+          planner:role==="equipo"&&planner,active,color:u?.color||AV_PALETTE[S.users.length%AV_PALETTE.length]
+        });
+        if(editing)Object.assign(u,profile);
+        else S.users.push(profile);
+        closeDrawer(true);
+        render();
+        if(editing)toast("Usuario actualizado");
+        else showNewUserCreds(name,email,pass);
+      }catch(e){
+        sv.disabled=false;
+        sv.innerHTML=I.check+(editing?"Guardar":newId?"Reintentar":"Añadir usuario");
+        toast((newId?"La cuenta se creó. Reintenta guardar el perfil: ":"No se pudo guardar el usuario: ")+e.message);
+      }
+    };
     foot.appendChild(cancel);foot.appendChild(sv);}
   openDrawer(editing?"Editar usuario":"Nuevo usuario",editing?u.name:"Añádelo al equipo de redes",body,foot);
 }
@@ -1609,7 +1705,7 @@ function viewRoles(){
     {icon:I.spark,color:"#c0683a",title:"Permiso 'Planificador'",sub:"Interruptor delegable",perms:[["yes","Se activa a cualquier miembro del equipo"],["yes","Permite crear tareas y armar el calendario"],["yes","Ideal para delegar la planificación"]]},
   ];
   const grid=el("div","roles-grid");defs.forEach(d=>{const c=el("div","card role-card");c.innerHTML=`<div class="rc-head"><div class="rc-ic" style="background:${d.color}">${d.icon}</div><div><h3>${d.title}</h3><div class="rc-sub">${d.sub}</div></div></div>`+d.perms.map(([t,x])=>`<div class="perm ${t}">${t==='yes'?I.check:I.x}<span>${x}</span></div>`).join("");grid.appendChild(c);});wrap.appendChild(grid);
-  const demo=el("div","card");demo.style.cssText="padding:19px;margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-radius:var(--r-lg)";demo.innerHTML=`<div style="flex:1;min-width:200px"><div style="font-weight:700;font-size:14px">Permiso de Planificador para ${me().name}</div><div style="font-size:12.5px;color:var(--muted);margin-top:2px">Pruébalo: actívalo y mira cómo aparece el botón «Nueva tarea».</div></div>`;const tg=el("button","btn "+(me().planner?"btn-gold":"btn-ghost"),me().planner?I.check+"Activado":"Activar");tg.onclick=()=>{me().planner=!me().planner;saveProfile(me());toast(me().planner?"Planificador activado":"Planificador desactivado");render();};demo.appendChild(tg);wrap.appendChild(demo);return wrap;
+  const demo=el("div","card");demo.style.cssText="padding:19px;margin-top:18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;border-radius:var(--r-lg)";demo.innerHTML=`<div style="flex:1;min-width:200px"><div style="font-weight:700;font-size:14px">Permiso de Planificador para ${me().name}</div><div style="font-size:12.5px;color:var(--muted);margin-top:2px">Pruébalo: actívalo y mira cómo aparece el botón «Nueva tarea».</div></div>`;const tg=el("button","btn "+(me().planner?"btn-gold":"btn-ghost"),me().planner?I.check+"Activado":"Activar");tg.onclick=()=>{me().planner=!me().planner;_w(sb.from("profiles").update({planner:me().planner}).eq("id",me().id),"No se pudo actualizar el Planificador");toast(me().planner?"Planificador activado":"Planificador desactivado");render();};demo.appendChild(tg);wrap.appendChild(demo);return wrap;
 }
 function viewPlaceholder(title,icon,desc){const wrap=el("div");const head=el("div","page-head");head.innerHTML=`<div><h1>${title}</h1></div>`;wrap.appendChild(head);wrap.appendChild(el("div","card ph",icon+`<h3>${title}</h3><p>${desc}</p>`));return wrap;}
 function viewAyuda(){
